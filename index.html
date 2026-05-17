@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>Clicky</title>
+  <style>
+    *,
+    *::before,
+    *::after {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box
+    }
+
+    html,
+    body {
+      width: 100vw;
+      height: 100vh;
+      background: transparent;
+      overflow: hidden;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    /* ── CLICKY CONTAINER ─────────────────────────────────────────────────────
+     One container that holds whichever state is active.
+     Transitions position smoothly when following mouse.
+     Transitions position with spring when flying to a target. */
+    #clicky {
+      position: fixed;
+      width: 36px;
+      height: 36px;
+      pointer-events: none;
+      z-index: 9999;
+      /* smooth mouse follow */
+      transition: left 0.06s linear, top 0.06s linear;
+    }
+
+    /* When flying to a target override transition with spring */
+    #clicky.flying {
+      transition:
+        left 0.55s cubic-bezier(0.34, 1.56, 0.64, 1),
+        top 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    /* ── TEARDROP (idle + responding) ───────────────────────────────────────── */
+    #teardrop {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 1;
+      transition: opacity 0.2s ease;
+    }
+
+    #teardrop.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #teardrop svg {
+      width: 22px;
+      height: 22px;
+      filter: drop-shadow(0 2px 6px rgba(66, 133, 244, 0.5));
+      animation: teardrop-bob 2.5s ease-in-out infinite;
+    }
+
+    @keyframes teardrop-bob {
+
+      0%,
+      100% {
+        transform: translateY(0px)
+      }
+
+      50% {
+        transform: translateY(-3px)
+      }
+    }
+
+    /* Pulse when cursor arrives at target */
+    #teardrop.pulse svg {
+      animation: teardrop-pulse 1s ease-in-out infinite;
+    }
+
+    @keyframes teardrop-pulse {
+
+      0%,
+      100% {
+        transform: scale(1);
+        filter: drop-shadow(0 2px 6px rgba(66, 133, 244, 0.5));
+      }
+
+      50% {
+        transform: scale(1.25);
+        filter: drop-shadow(0 2px 14px rgba(66, 133, 244, 0.9));
+      }
+    }
+
+    /* ── WAVEFORM (listening) ─────────────────────────────────────────────────*/
+    #waveform {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    #waveform.visible {
+      display: flex;
+      opacity: 1;
+    }
+
+    .wave-bar {
+      width: 3px;
+      border-radius: 2px;
+      background: #4285f4;
+      box-shadow: 0 0 6px rgba(66, 133, 244, 0.6);
+    }
+
+    .wave-bar:nth-child(1) {
+      height: 6px;
+      animation: wave 0.8s ease-in-out -0.4s infinite
+    }
+
+    .wave-bar:nth-child(2) {
+      height: 14px;
+      animation: wave 0.8s ease-in-out -0.3s infinite
+    }
+
+    .wave-bar:nth-child(3) {
+      height: 20px;
+      animation: wave 0.8s ease-in-out -0.2s infinite
+    }
+
+    .wave-bar:nth-child(4) {
+      height: 24px;
+      animation: wave 0.8s ease-in-out -0.1s infinite
+    }
+
+    .wave-bar:nth-child(5) {
+      height: 20px;
+      animation: wave 0.8s ease-in-out 0s infinite
+    }
+
+    .wave-bar:nth-child(6) {
+      height: 14px;
+      animation: wave 0.8s ease-in-out 0.1s infinite
+    }
+
+    .wave-bar:nth-child(7) {
+      height: 6px;
+      animation: wave 0.8s ease-in-out 0.2s infinite
+    }
+
+    @keyframes wave {
+
+      0%,
+      100% {
+        transform: scaleY(1)
+      }
+
+      50% {
+        transform: scaleY(0.3)
+      }
+    }
+
+    /* ── SPINNER (loading/thinking) ───────────────────────────────────────────*/
+    #spinner {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+
+    #spinner.visible {
+      display: flex;
+      opacity: 1;
+    }
+
+    .spin-ring {
+      position: relative;
+      width: 28px;
+      height: 28px;
+    }
+
+    .spin-dot {
+      position: absolute;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #4285f4;
+    }
+
+    /* Position 8 dots in a circle */
+    .spin-dot:nth-child(1) {
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      animation: spin-fade 1s -0.875s infinite
+    }
+
+    .spin-dot:nth-child(2) {
+      top: 15%;
+      right: 5%;
+      animation: spin-fade 1s -0.75s infinite
+    }
+
+    .spin-dot:nth-child(3) {
+      top: 50%;
+      right: 0;
+      transform: translateY(-50%);
+      animation: spin-fade 1s -0.625s infinite
+    }
+
+    .spin-dot:nth-child(4) {
+      bottom: 15%;
+      right: 5%;
+      animation: spin-fade 1s -0.5s infinite
+    }
+
+    .spin-dot:nth-child(5) {
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      animation: spin-fade 1s -0.375s infinite
+    }
+
+    .spin-dot:nth-child(6) {
+      bottom: 15%;
+      left: 5%;
+      animation: spin-fade 1s -0.25s infinite
+    }
+
+    .spin-dot:nth-child(7) {
+      top: 50%;
+      left: 0;
+      transform: translateY(-50%);
+      animation: spin-fade 1s -0.125s infinite
+    }
+
+    .spin-dot:nth-child(8) {
+      top: 15%;
+      left: 5%;
+      animation: spin-fade 1s 0s infinite
+    }
+
+    @keyframes spin-fade {
+
+      0%,
+      100% {
+        opacity: 1;
+        transform: scale(1)
+      }
+
+      50% {
+        opacity: 0.2;
+        transform: scale(0.6)
+      }
+    }
+
+    /* ── SPEECH BUBBLE ────────────────────────────────────────────────────────
+     Appears next to the teardrop when at a target location */
+    #bubble {
+      position: fixed;
+      max-width: 280px;
+      min-width: 140px;
+      pointer-events: none;
+      z-index: 9998;
+      display: none;
+      transition:
+        left 0.55s cubic-bezier(0.34, 1.56, 0.64, 1),
+        top 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    #bubble.visible {
+      display: block;
+      animation: bubble-pop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes bubble-pop {
+      from {
+        opacity: 0;
+        transform: scale(0.8) translateY(8px)
+      }
+
+      to {
+        opacity: 1;
+        transform: scale(1) translateY(0)
+      }
+    }
+
+    #bubble-inner {
+      background: rgba(15, 15, 20, 0.94);
+      border: 1px solid rgba(66, 133, 244, 0.35);
+      border-radius: 14px;
+      padding: 11px 15px;
+      color: rgba(255, 255, 255, 0.9);
+      font-family: -apple-system, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+      font-size: 13px;
+      line-height: 1.6;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(14px);
+      position: relative;
+    }
+
+    /* Triangle connector pointing LEFT toward the teardrop */
+    #bubble-inner::before {
+      content: '';
+      position: absolute;
+      left: -7px;
+      top: 16px;
+      width: 12px;
+      height: 12px;
+      background: rgba(15, 15, 20, 0.94);
+      border-left: 1px solid rgba(66, 133, 244, 0.35);
+      border-bottom: 1px solid rgba(66, 133, 244, 0.35);
+      transform: rotate(45deg);
+    }
+
+    #bubble-text {
+      font-size: 13px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.92);
+    }
+
+    #bubble-you {
+      font-size: 10px;
+      color: rgba(66, 133, 244, 0.5);
+      margin-top: 6px;
+      font-style: italic;
+    }
+
+    /* ── SCREEN DIM ───────────────────────────────────────────────────────────*/
+    #dim {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0);
+      pointer-events: none;
+      transition: background 0.4s;
+      z-index: 9985;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div id="dim"></div>
+
+  <!-- Clicky container — holds all states -->
+  <div id="clicky">
+
+    <!-- State 1: Teardrop (idle + responding) -->
+    <div id="teardrop">
+      <svg viewBox="0 0 100 130" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <radialGradient id="tdGrad" cx="40%" cy="35%" r="60%">
+            <stop offset="0%" stop-color="#74b3ff" />
+            <stop offset="100%" stop-color="#1a73e8" />
+          </radialGradient>
+          <filter id="glow">
+            <feGaussianBlur stdDeviation="3" result="blur" />
+            <feMerge>
+              <feMergeNode in="blur" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        </defs>
+        <path d="M50 5 C20 5, 5 30, 5 55 C5 82, 28 105, 50 125 C72 105, 95 82, 95 55 C95 30, 80 5, 50 5 Z"
+          fill="url(#tdGrad)" filter="url(#glow)" />
+        <!-- Inner highlight -->
+        <ellipse cx="38" cy="35" rx="12" ry="16" fill="rgba(255,255,255,0.3)" transform="rotate(-15 38 35)" />
+      </svg>
+    </div>
+
+    <!-- State 2: Waveform (listening) -->
+    <div id="waveform">
+      <div class="wave-bar"></div>
+      <div class="wave-bar"></div>
+      <div class="wave-bar"></div>
+      <div class="wave-bar"></div>
+      <div class="wave-bar"></div>
+      <div class="wave-bar"></div>
+      <div class="wave-bar"></div>
+    </div>
+
+    <!-- State 3: Spinner (loading) -->
+    <div id="spinner">
+      <div class="spin-ring">
+        <div class="spin-dot"></div>
+        <div class="spin-dot"></div>
+        <div class="spin-dot"></div>
+        <div class="spin-dot"></div>
+        <div class="spin-dot"></div>
+        <div class="spin-dot"></div>
+        <div class="spin-dot"></div>
+        <div class="spin-dot"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Speech bubble (separate from clicky container) -->
+  <div id="bubble">
+    <div id="bubble-inner">
+      <div id="bubble-text"></div>
+      <div id="bubble-you"></div>
+    </div>
+  </div>
+
+  <script>
+    // ── State ──────────────────────────────────────────────────────────────────
+    let screenW = 1920;
+    let screenH = 1080;
+    let mouseX = 100;
+    let mouseY = 100;
+    let isFlying = false;
+    let hideTimer = null;
+    let currentState = 'idle'; // idle | listening | loading | responding
+
+    // ── Elements ───────────────────────────────────────────────────────────────
+    const clicky = document.getElementById('clicky');
+    const teardrop = document.getElementById('teardrop');
+    const waveform = document.getElementById('waveform');
+    const spinner = document.getElementById('spinner');
+    const bubble = document.getElementById('bubble');
+    const bubbleText = document.getElementById('bubble-text');
+    const bubbleYou = document.getElementById('bubble-you');
+    const dimEl = document.getElementById('dim');
+
+    // ── Init ───────────────────────────────────────────────────────────────────
+    window.addEventListener('DOMContentLoaded', async () => {
+      const size = await window.clickyAPI.getScreenSize();
+      screenW = size.width;
+      screenH = size.height;
+
+      // Start at center
+      setClickyPosition(screenW / 2, screenH / 2);
+
+      // ── Mouse follow ──────────────────────────────────────────────────────────
+      window.clickyAPI.onMouseMove((pos) => {
+        mouseX = pos.x;
+        mouseY = pos.y;
+        if (!isFlying) {
+          followMouse();
+        }
+      });
+
+      // ── IPC events ────────────────────────────────────────────────────────────
+      window.clickyAPI.onRecordingStart(() => {
+        setState('listening');
+        hideBubble();
+        clearTimeout(hideTimer);
+        dimEl.style.background = 'rgba(0,0,0,0.06)';
+      });
+
+      window.clickyAPI.onProcessingStart(() => {
+        setState('loading');
+      });
+
+      window.clickyAPI.onProcessingEnd(() => {
+        setState('idle');
+        dimEl.style.background = 'rgba(0,0,0,0)';
+      });
+
+      window.clickyAPI.onAiResponse(({ transcript, response }) => {
+        setState('idle');
+        dimEl.style.background = 'rgba(0,0,0,0)';
+        handleResponse(transcript, response);
+      });
+
+      window.clickyAPI.onPlayAudio(async (data) => {
+        if (!data) return;
+        if (data.startsWith('__BROWSER_TTS__:')) {
+          const text = data.replace('__BROWSER_TTS__:', '');
+          const utt = new SpeechSynthesisUtterance(text);
+          const voices = speechSynthesis.getVoices();
+          const preferred = voices.find(v =>
+            v.name.includes('Zira') ||
+            v.name.includes('David') ||
+            v.lang === 'en-US'
+          );
+          if (preferred) utt.voice = preferred;
+          utt.rate = 1.0;
+          speechSynthesis.cancel();
+          speechSynthesis.speak(utt);
+        } else {
+          const b64 = await window.clickyAPI.readAudioFile(data);
+          if (!b64) return;
+          try {
+            const audio = new Audio('data:audio/mp3;base64,' + b64);
+            await audio.play();
+          } catch (e) { console.error('Audio error:', e); }
+        }
+      });
+    });
+
+    // ── State management ───────────────────────────────────────────────────────
+    function setState(newState) {
+      currentState = newState;
+
+      // Hide all
+      teardrop.classList.remove('pulse');
+      teardrop.classList.add('hidden');
+      waveform.classList.remove('visible');
+      spinner.classList.remove('visible');
+      waveform.style.display = 'none';
+      spinner.style.display = 'none';
+
+      if (newState === 'idle' || newState === 'responding') {
+        teardrop.classList.remove('hidden');
+      } else if (newState === 'listening') {
+        waveform.style.display = 'flex';
+        // Force reflow then show
+        void waveform.offsetWidth;
+        waveform.classList.add('visible');
+      } else if (newState === 'loading') {
+        spinner.style.display = 'flex';
+        void spinner.offsetWidth;
+        spinner.classList.add('visible');
+      }
+    }
+
+    // ── Position helpers ───────────────────────────────────────────────────────
+    function setClickyPosition(x, y) {
+      clicky.style.left = (x - 18) + 'px';
+      clicky.style.top = (y - 18) + 'px';
+    }
+
+    function followMouse() {
+      // Offset 30px to the right of mouse pointer
+      const tx = mouseX + 30;
+      const ty = mouseY - 10;
+      clicky.classList.remove('flying');
+      setClickyPosition(tx, ty);
+    }
+
+    function flyTo(x, y) {
+      isFlying = true;
+      clicky.classList.add('flying');
+      setClickyPosition(x, y);
+
+      // After animation finishes pulse
+      setTimeout(() => {
+        teardrop.classList.add('pulse');
+      }, 580);
+    }
+
+    function returnToMouse() {
+      isFlying = false;
+      teardrop.classList.remove('pulse');
+      clicky.classList.remove('flying');
+      followMouse();
+    }
+
+    // ── Parse [POINT:x,y:label] tags ──────────────────────────────────────────
+    function parsePoints(text) {
+      const pts = [];
+      const re = /\[POINT:(\d+),(\d+):([^\]]+)\]/g;
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        pts.push({ x: parseInt(m[1]), y: parseInt(m[2]), label: m[3] });
+      }
+      return pts;
+    }
+
+    function cleanText(text) {
+      return text.replace(/\[POINT:[^\]]+\]/g, '').replace(/\s{2,}/g, ' ').trim();
+    }
+
+    // ── Handle AI response ────────────────────────────────────────────────────
+    function handleResponse(transcript, response) {
+      const points = parsePoints(response);
+      const display = cleanText(response);
+
+      console.log('Points parsed:', points);
+      console.log('Display text:', display);
+
+      if (points.length > 0) {
+        // Fly to first point immediately
+        flyTo(points[0].x, points[0].y);
+        showBubble(display, transcript, points[0].x, points[0].y);
+
+        // Animate through remaining points
+        for (let i = 1; i < points.length; i++) {
+          setTimeout(() => {
+            flyTo(points[i].x, points[i].y);
+            positionBubble(points[i].x, points[i].y);
+          }, i * 3200);
+        }
+
+        // Auto-return to mouse after all points shown
+        const totalTime = Math.max(10000, points.length * 3200 + 4000);
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(() => {
+          hideBubble();
+          returnToMouse();
+        }, totalTime);
+
+      } else {
+        // No points — show bubble near current position
+        showBubble(display, transcript, mouseX + 30, mouseY - 10);
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(() => {
+          hideBubble();
+        }, 8000);
+      }
+    }
+
+    // ── Bubble ────────────────────────────────────────────────────────────────
+    function positionBubble(cx, cy) {
+      const bubbleW = 290;
+      const bubbleH = 100;
+      const gap = 28; // gap from teardrop center to bubble edge
+
+      // Default: place bubble to the right of teardrop
+      let bx = cx + gap;
+      let by = cy - 20;
+
+      // Flip left if near right edge
+      if (bx + bubbleW > screenW - 10) {
+        bx = cx - bubbleW - gap;
+        document.getElementById('bubble-inner').style.cssText +=
+          ';border-radius:14px';
+      }
+
+      // Keep within vertical bounds
+      by = Math.max(10, Math.min(by, screenH - bubbleH - 10));
+
+      bubble.style.left = bx + 'px';
+      bubble.style.top = by + 'px';
+    }
+
+    function showBubble(text, transcript, cx, cy) {
+      bubbleText.textContent = text;
+      bubbleYou.textContent = transcript ? 'You: "' + transcript + '"' : '';
+      bubble.classList.remove('visible');
+      void bubble.offsetWidth;
+      bubble.classList.add('visible');
+      positionBubble(cx, cy);
+    }
+
+    function hideBubble() {
+      bubble.classList.remove('visible');
+    }
+
+    // Init state
+    setState('idle');
+  </script>
+</body>
+
+</html>

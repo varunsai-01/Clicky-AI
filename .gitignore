@@ -1,0 +1,7 @@
+.env
+node_modules/
+dist/
+*.log
+*.wav
+*.mp3
+*.ps1
